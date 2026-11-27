@@ -132,7 +132,16 @@ const selected = computed(() => {
   );
 });
 
-const fileTargets = computed(() => correctionFileTargets(props.fields));
+const fileTargets = computed(() =>
+  correctionFileTargets(props.fields).map((item) => {
+    if (item.saveKey !== 'documentos.comprobanteTransferencia') return item;
+    const forma = String(payload.value?.pago?.formaPago || '')
+      .trim()
+      .toUpperCase();
+    if (forma === 'EFECTIVO') return { ...item, label: 'Comprobante de pago' };
+    return item;
+  }),
+);
 
 const sections = computed(() => {
   const groups = new Map<string, { label: string; items: CorrectionFieldDef[] }>();
