@@ -279,7 +279,7 @@ function runSaleAction(action: (item: SaleListItem) => void) {
 }
 
 function canRefreshDocuments(item: SaleListItem): boolean {
-  return saleKeepsSignature(item.status);
+  return item.status === 'PENDING_PAYMENT' || saleKeepsSignature(item.status);
 }
 
 function saleKeepsSignature(status: string): boolean {
