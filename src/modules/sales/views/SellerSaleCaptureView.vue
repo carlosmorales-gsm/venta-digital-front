@@ -1406,13 +1406,15 @@ const stepComplete = computed<Record<StepKey, boolean>>(() => {
   const parkOk = parkMissing.length === 0;
   const precioOk = parseMoney(plan.precioPlan || pago.precioPlan) > 0;
   const contado = normalizeFrequency(pago.frecuencia) === 'CONTADO';
-  const finOk =
+    const finOk =
     hasText(pago.frecuencia) &&
     (contado || hasText(pago.plazo)) &&
     (contado || hasText(pago.fechaProximoPago)) &&
     (contado || hasText(pago.diasEspecificosPago)) &&
     parseMoney(pago.importeCadaPago) > 0 &&
-    (contado || hasText(pago.anticipo));
+    (isNomina.value ||
+      parseMoney(pago.anticipo) > 0 ||
+      parseMoney(pago.pagoInicial) > 0);
   const descOk = discountError() === null;
   const metodoOk = metodoPagoMissing().length === 0;
 
@@ -1615,7 +1617,13 @@ function missingFieldsFor(key: StepKey): string[] {
     if (parseMoney(pago.importeCadaPago) <= 0) {
       missing.push('Importe de cada pago');
     }
-    if (!contado && !hasText(pago.anticipo)) missing.push('Anticipo');
+    if (
+      !isNomina.value &&
+      parseMoney(pago.anticipo) <= 0 &&
+      parseMoney(pago.pagoInicial) <= 0
+    ) {
+      missing.push('Anticipo o primer pago');
+    }
     const descErr = discountError();
     if (descErr) missing.push(descErr);
     missing.push(...metodoPagoMissing());
@@ -2106,10 +2114,17 @@ async function finalizeSale() {
     return;
   }
 
+  const nominaSinCobro =
+    isNomina.value &&
+    parseMoney(form.pago.anticipo) <= 0 &&
+    parseMoney(form.pago.pagoInicial) <= 0;
   const ok = await confirm({
     title: 'Generar expediente',
-    message:
-      '¿Confirmas que todos los datos están correctos? La venta pasará a pendiente de pago.',
+    message: nominaSinCobro
+      ? '¿Confirmas que todos los datos están correctos? No hay anticipo ni primer pago, así que la venta pasará a pendiente de firma.'
+      : isNomina.value
+        ? '¿Confirmas que todos los datos están correctos? Hay anticipo o primer pago, así que tendrás que registrar el pago.'
+        : '¿Confirmas que todos los datos están correctos? La venta pasará a pendiente de pago.',
     variant: 'warning',
     confirmText: 'Generar expediente',
     cancelText: 'Seguir editando',
@@ -2128,7 +2143,10 @@ async function finalizeSale() {
     saleId.value = data.id;
     await alert({
       title: 'Venta guardada',
-      message: `Venta #${data.id} lista. Continúa con el pago en Mis ventas.`,
+      message:
+        data.status === 'PENDING_SIGNATURE'
+          ? `Venta #${data.id} lista. Continúa con la firma en Mis ventas.`
+          : `Venta #${data.id} lista. Registra el pago en Mis ventas.`,
       variant: 'success',
     });
     router.replace({ name: 'vendedor-ventas' });
