@@ -18,6 +18,10 @@ import SaleLocationSearchModal, {
 import SalePlanSearchModal, { type PlanProduct } from './SalePlanSearchModal.vue';
 import { fileToAttachment } from '../utils/file-to-attachment';
 import {
+  buildCardSidesAttachment,
+  buildIneSidesAttachment,
+} from '../utils/card-sides-pdf';
+import {
   CORRECTION_FIELDS,
   PLAN_CORRECTION_KEY,
   correctionFileTargets,
@@ -787,21 +791,53 @@ async function submit() {
   }
   saving.value = true;
   error.value = null;
-  const body: Record<string, unknown> = { ...values, ...companions };
-  delete body[PLAN_CORRECTION_KEY];
-  if (correctPlan.value) {
-    body[PLAN_CORRECTION_KEY] = {
-      ...plan,
-      financiamiento: { ...finance },
-    };
-  }
-  for (const [key, file] of Object.entries(files)) body[key] = file;
   try {
+    const body: Record<string, unknown> = { ...values, ...companions };
+    delete body[PLAN_CORRECTION_KEY];
+    if (correctPlan.value) {
+      body[PLAN_CORRECTION_KEY] = {
+        ...plan,
+        financiamiento: { ...finance },
+      };
+    }
+    for (const [key, file] of Object.entries(files)) body[key] = file;
+    const ineFrente = files['documentos.ineFrente'];
+    const ineReverso = files['documentos.ineReverso'];
+    if (ineFrente && ineReverso) {
+      const pdf = await buildIneSidesAttachment(
+        ineFrente,
+        ineReverso,
+        `${props.saleId}-INE-AmbosLados.pdf`,
+      );
+      body['documentos.inePdf'] = {
+        name: pdf.name,
+        mime: pdf.mime,
+        dataBase64: pdf.dataBase64,
+      };
+    }
+    const tarjetaFrente = files['documentos.tarjetaFrente'];
+    const tarjetaReverso = files['documentos.tarjetaReverso'];
+    if (tarjetaFrente && tarjetaReverso) {
+      const pdf = await buildCardSidesAttachment(
+        tarjetaFrente,
+        tarjetaReverso,
+        `${props.saleId}-TarjetaAmbosLados.pdf`,
+      );
+      body['documentos.tarjetaPdf'] = {
+        name: pdf.name,
+        mime: pdf.mime,
+        dataBase64: pdf.dataBase64,
+      };
+    }
     await http.post(`/sales/${props.saleId}/correction`, { values: body });
     emit('saved');
     emit('close');
   } catch (e: unknown) {
-    error.value = extractApiError(e, 'No se pudo guardar la corrección');
+    const apiMessage = extractApiError(e, '');
+    error.value =
+      apiMessage ||
+      (e instanceof Error && e.message) ||
+      'No se pudo guardar la corrección';
   } finally {
     saving.value = false;
   }
