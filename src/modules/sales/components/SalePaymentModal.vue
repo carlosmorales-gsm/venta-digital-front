@@ -60,11 +60,9 @@ const showBankFields = computed(
     isTarjeta.value,
 );
 const isTransferencia = computed(() => formaPagoNorm.value === 'TRANSFERENCIA');
-const needsPaymentProof = computed(
-  () => isTransferencia.value || isEfectivo.value,
-);
+const needsPaymentProof = computed(() => Boolean(formaPagoNorm.value));
 const paymentProofTitle = computed(() =>
-  isEfectivo.value ? 'Comprobante de pago' : 'Comprobante de transferencia',
+  isTransferencia.value ? 'Comprobante de transferencia' : 'Comprobante de pago',
 );
 const showCashFields = computed(() => isEfectivo.value);
 const requiresCuenta = computed(
@@ -294,16 +292,20 @@ const saveBlockReason = computed((): string | null => {
     return 'Captura pago inicial o anticipo en la venta antes de registrar el pago.';
   }
 
+  const proof = comprobanteTransferencia.value;
+  const missingProof = !proof?.dataBase64?.trim() && !proof?.driveFileUrl?.trim();
+  const proofMessage =
+    forma === 'TRANSFERENCIA'
+      ? 'Adjunta el comprobante de transferencia.'
+      : 'Adjunta el comprobante de pago.';
+
   if (forma === 'EFECTIVO') {
     const received = parseMoney(moneyInputText(pago.montoRecibido));
     if (!received) return 'Indica el efectivo recibido.';
     if (received + 0.001 < amountDue.value) {
       return `El efectivo debe cubrir al menos ${amountDueLabel.value}.`;
     }
-    const cashProof = comprobanteTransferencia.value;
-    if (!cashProof?.dataBase64?.trim() && !cashProof?.driveFileUrl?.trim()) {
-      return 'Adjunta el comprobante de pago.';
-    }
+    if (missingProof) return proofMessage;
     return null;
   }
 
@@ -323,12 +325,7 @@ const saveBlockReason = computed((): string | null => {
         ? 'Indica la cuenta de la tarjeta.'
         : 'Indica la cuenta de transferencia.';
     }
-    if (forma === 'TRANSFERENCIA') {
-      const att = comprobanteTransferencia.value;
-      if (!att?.dataBase64?.trim() && !att?.driveFileUrl?.trim()) {
-        return 'Adjunta el comprobante de transferencia.';
-      }
-    }
+    if (missingProof) return proofMessage;
     return null;
   }
 

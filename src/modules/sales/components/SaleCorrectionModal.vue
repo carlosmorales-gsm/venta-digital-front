@@ -142,7 +142,7 @@ const fileTargets = computed(() =>
     const forma = String(payload.value?.pago?.formaPago || '')
       .trim()
       .toUpperCase();
-    if (forma === 'EFECTIVO') return { ...item, label: 'Comprobante de pago' };
+    if (forma !== 'TRANSFERENCIA') return { ...item, label: 'Comprobante de pago' };
     return item;
   }),
 );

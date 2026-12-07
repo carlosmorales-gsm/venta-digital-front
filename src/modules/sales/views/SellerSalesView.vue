@@ -763,9 +763,9 @@ async function savePayment(
     await alert({
       title: 'Pago registrado',
       message: comprobanteTransferencia?.dataBase64
-        ? String(pago.formaPago || '').trim().toUpperCase() === 'EFECTIVO'
-          ? 'El pago, el ticket y el comprobante se guardaron.'
-          : 'El pago, el ticket y el comprobante de transferencia se guardaron.'
+        ? String(pago.formaPago || '').trim().toUpperCase() === 'TRANSFERENCIA'
+          ? 'El pago, el ticket y el comprobante de transferencia se guardaron.'
+          : 'El pago, el ticket y el comprobante de pago se guardaron.'
         : ticketPdf
           ? 'El pago y el ticket se guardaron.'
           : 'El pago se guardó.',
