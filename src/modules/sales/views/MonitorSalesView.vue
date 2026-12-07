@@ -297,7 +297,7 @@ async function refreshDocuments(item: SaleListItem) {
   const accepted = await confirm({
     title: 'Actualizar documentos',
     message:
-      'Se generan otra vez los documentos a firmar con los datos actuales y se reemplazan los anteriores en Drive.',
+      'Se generan otra vez los documentos a firmar con los datos actuales, se restauran los archivos subidos con lo ya corregido y se reemplazan en Drive.',
     confirmText: 'Actualizar',
     variant: 'warning',
   });
@@ -350,7 +350,7 @@ async function refreshDocuments(item: SaleListItem) {
     );
     await alert({
       title: 'Documentos actualizados',
-      message: `Los documentos de la venta #${item.id} ya reemplazaron a los anteriores en Drive.`,
+      message: `Los documentos y los archivos subidos de la venta #${item.id} ya quedaron en Drive, con lo corregido.`,
       variant: 'success',
     });
   } catch (e: unknown) {
