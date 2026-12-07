@@ -110,6 +110,16 @@ function parseIso(iso: string) {
   return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
 }
 
+/** Número ISO de la semana cuyo lunes es `mondayIso`. */
+function weekNumber(mondayIso: string) {
+  const monday = parseIso(mondayIso);
+  if (!monday) return 0;
+  const thursday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 3);
+  const yearStart = new Date(thursday.getFullYear(), 0, 1);
+  const elapsed = Math.floor((thursday.getTime() - yearStart.getTime()) / 86400000);
+  return Math.floor(elapsed / 7) + 1;
+}
+
 /** Lunes de la semana que contiene el día. */
 function weekStart(iso: string) {
   const date = parseIso(iso);
@@ -125,12 +135,13 @@ function weekStart(iso: string) {
 const weeks = computed(() => {
   const groups = new Map<
     string,
-    { key: string; start: string; end: string; count: number; amount: number }
+    { key: string; number: number; start: string; end: string; count: number; amount: number }
   >();
   for (const row of data.value?.byDay ?? []) {
     const monday = weekStart(row.key);
     const current = groups.get(monday) ?? {
       key: monday,
+      number: weekNumber(monday),
       start: row.key,
       end: row.key,
       count: 0,
@@ -156,31 +167,16 @@ const selectedWeekRow = computed(() => {
   return [...rows].reverse().find((row) => row.count > 0) ?? rows[rows.length - 1];
 });
 
-function weekTitle(start: string, end: string) {
+function weekTitle(number: number, start: string, end: string) {
   const from = parseIso(start);
   const to = parseIso(end);
-  if (!from || !to) return start;
+  if (!from || !to) return `Semana ${number}`;
   const full = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long' });
-  if (start === end) return full.format(from);
+  if (start === end) return `Semana ${number}, ${full.format(from)}`;
   const sameMonth = from.getMonth() === to.getMonth() && from.getFullYear() === to.getFullYear();
-  if (sameMonth) return `Semana del ${from.getDate()} al ${full.format(to)}`;
-  return `Semana del ${full.format(from)} al ${full.format(to)}`;
+  if (sameMonth) return `Semana ${number}, del ${from.getDate()} al ${full.format(to)}`;
+  return `Semana ${number}, del ${full.format(from)} al ${full.format(to)}`;
 }
-
-const weekTicks = computed(() => {
-  const rows = weeks.value;
-  if (!rows.length) return [];
-  const count = rows.length <= 10 ? rows.length : 6;
-  const ticks: Array<{ key: string; label: string }> = [];
-  const seen = new Set<number>();
-  for (let i = 0; i < count; i += 1) {
-    const index = count === 1 ? 0 : Math.round((i * (rows.length - 1)) / (count - 1));
-    if (seen.has(index)) continue;
-    seen.add(index);
-    ticks.push({ key: rows[index].key, label: dayLabel(rows[index].start) });
-  }
-  return ticks;
-});
 
 function rangeMatches(days: number) {
   const range = lastDaysRange(days);
@@ -333,7 +329,7 @@ onMounted(() => {
         <article class="panel chart">
           <h2>Por semana</h2>
           <div v-if="selectedWeekRow" class="day-detail">
-            <p>{{ weekTitle(selectedWeekRow.start, selectedWeekRow.end) }}</p>
+            <p>{{ weekTitle(selectedWeekRow.number, selectedWeekRow.start, selectedWeekRow.end) }}</p>
             <dl>
               <div>
                 <dt>Ventas</dt>
@@ -353,7 +349,7 @@ onMounted(() => {
               class="day"
               :class="{ 'is-selected': selectedWeekRow?.key === week.key }"
               :aria-pressed="selectedWeekRow?.key === week.key"
-              :aria-label="`${weekTitle(week.start, week.end)}: ${week.count} ventas, ${formatMoney(week.amount)}`"
+              :aria-label="`${weekTitle(week.number, week.start, week.end)}: ${week.count} ventas, ${formatMoney(week.amount)}`"
               @click="selectedWeekKey = week.key"
             >
               <div class="day__track">
@@ -362,10 +358,8 @@ onMounted(() => {
                   :style="{ height: `${(week.count / weekPeak) * 100}%` }"
                 />
               </div>
+              <span class="day__week">{{ week.number }}</span>
             </button>
-          </div>
-          <div class="day-axis">
-            <span v-for="tick in weekTicks" :key="tick.key">{{ tick.label }}</span>
           </div>
         </article>
 
@@ -608,7 +602,7 @@ onMounted(() => {
   gap: 2px;
   width: 100%;
   min-width: 0;
-  min-height: 118px;
+  min-height: 132px;
 }
 
 .day-detail {
@@ -675,13 +669,16 @@ onMounted(() => {
   outline-offset: 1px;
 }
 
-.day-axis {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.4rem;
-  margin-top: 0.4rem;
+.day__week {
+  margin-top: 0.28rem;
   color: var(--vd-muted);
   font-size: 0.68rem;
+  line-height: 1;
+}
+
+.day.is-selected .day__week {
+  color: var(--gsm-cafe);
+  font-weight: 600;
 }
 
 .day__track {
