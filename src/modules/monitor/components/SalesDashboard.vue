@@ -104,40 +104,80 @@ function dayLabel(iso: string) {
   return `${Number(match[3])}/${Number(match[2])}`;
 }
 
-const dayPeak = computed(() => peak(data.value?.byDay ?? []));
-const selectedDayKey = ref<string | null>(null);
+function parseIso(iso: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) return null;
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+}
 
-const selectedDayRow = computed(() => {
-  const rows = data.value?.byDay ?? [];
+/** Lunes de la semana que contiene el día. */
+function weekStart(iso: string) {
+  const date = parseIso(iso);
+  if (!date) return iso;
+  const weekday = date.getDay();
+  const back = weekday === 0 ? 6 : weekday - 1;
+  date.setDate(date.getDate() - back);
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+const weeks = computed(() => {
+  const groups = new Map<
+    string,
+    { key: string; start: string; end: string; count: number; amount: number }
+  >();
+  for (const row of data.value?.byDay ?? []) {
+    const monday = weekStart(row.key);
+    const current = groups.get(monday) ?? {
+      key: monday,
+      start: row.key,
+      end: row.key,
+      count: 0,
+      amount: 0,
+    };
+    if (row.key < current.start) current.start = row.key;
+    if (row.key > current.end) current.end = row.key;
+    current.count += row.count;
+    current.amount += row.amount;
+    groups.set(monday, current);
+  }
+  return [...groups.values()].sort((a, b) => a.start.localeCompare(b.start));
+});
+
+const weekPeak = computed(() => peak(weeks.value));
+const selectedWeekKey = ref<string | null>(null);
+
+const selectedWeekRow = computed(() => {
+  const rows = weeks.value;
   if (!rows.length) return null;
-  const current = rows.find((row) => row.key === selectedDayKey.value);
+  const current = rows.find((row) => row.key === selectedWeekKey.value);
   if (current) return current;
   return [...rows].reverse().find((row) => row.count > 0) ?? rows[rows.length - 1];
 });
 
-function dayTitle(iso: string) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (!match) return iso;
-  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-  return new Intl.DateTimeFormat('es-MX', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-  }).format(date);
+function weekTitle(start: string, end: string) {
+  const from = parseIso(start);
+  const to = parseIso(end);
+  if (!from || !to) return start;
+  const full = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long' });
+  if (start === end) return full.format(from);
+  const sameMonth = from.getMonth() === to.getMonth() && from.getFullYear() === to.getFullYear();
+  if (sameMonth) return `Semana del ${from.getDate()} al ${full.format(to)}`;
+  return `Semana del ${full.format(from)} al ${full.format(to)}`;
 }
 
-const dayTicks = computed(() => {
-  const rows = data.value?.byDay ?? [];
+const weekTicks = computed(() => {
+  const rows = weeks.value;
   if (!rows.length) return [];
   const count = rows.length <= 10 ? rows.length : 6;
   const ticks: Array<{ key: string; label: string }> = [];
   const seen = new Set<number>();
   for (let i = 0; i < count; i += 1) {
-    const index =
-      count === 1 ? 0 : Math.round((i * (rows.length - 1)) / (count - 1));
+    const index = count === 1 ? 0 : Math.round((i * (rows.length - 1)) / (count - 1));
     if (seen.has(index)) continue;
     seen.add(index);
-    ticks.push({ key: rows[index].key, label: dayLabel(rows[index].key) });
+    ticks.push({ key: rows[index].key, label: dayLabel(rows[index].start) });
   }
   return ticks;
 });
@@ -291,41 +331,41 @@ onMounted(() => {
 
       <div v-else class="grid">
         <article class="panel chart">
-          <h2>Por día</h2>
-          <div v-if="selectedDayRow" class="day-detail">
-            <p>{{ dayTitle(selectedDayRow.key) }}</p>
+          <h2>Por semana</h2>
+          <div v-if="selectedWeekRow" class="day-detail">
+            <p>{{ weekTitle(selectedWeekRow.start, selectedWeekRow.end) }}</p>
             <dl>
               <div>
                 <dt>Ventas</dt>
-                <dd>{{ selectedDayRow.count }}</dd>
+                <dd>{{ selectedWeekRow.count }}</dd>
               </div>
               <div>
                 <dt>Monto</dt>
-                <dd>{{ formatMoney(selectedDayRow.amount) }}</dd>
+                <dd>{{ formatMoney(selectedWeekRow.amount) }}</dd>
               </div>
             </dl>
           </div>
           <div class="days">
             <button
-              v-for="day in data.byDay"
-              :key="day.key"
+              v-for="week in weeks"
+              :key="week.key"
               type="button"
               class="day"
-              :class="{ 'is-selected': selectedDayRow?.key === day.key }"
-              :aria-pressed="selectedDayRow?.key === day.key"
-              :aria-label="`${dayTitle(day.key)}: ${day.count} ventas, ${formatMoney(day.amount)}`"
-              @click="selectedDayKey = day.key"
+              :class="{ 'is-selected': selectedWeekRow?.key === week.key }"
+              :aria-pressed="selectedWeekRow?.key === week.key"
+              :aria-label="`${weekTitle(week.start, week.end)}: ${week.count} ventas, ${formatMoney(week.amount)}`"
+              @click="selectedWeekKey = week.key"
             >
               <div class="day__track">
                 <span
                   class="day__bar"
-                  :style="{ height: `${(day.count / dayPeak) * 100}%` }"
+                  :style="{ height: `${(week.count / weekPeak) * 100}%` }"
                 />
               </div>
             </button>
           </div>
           <div class="day-axis">
-            <span v-for="tick in dayTicks" :key="tick.key">{{ tick.label }}</span>
+            <span v-for="tick in weekTicks" :key="tick.key">{{ tick.label }}</span>
           </div>
         </article>
 
