@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { extractApiError, http } from '../../../shared/api/http';
 import { getClientTimeZone } from '../../../shared/utils/datetime';
+import VdModal from '../../../shared/ui/modal/VdModal.vue';
 import { lastDaysRange } from '../../sales/utils/sales-list-filters';
 import {
   loadSaleOrigins,
@@ -57,7 +58,13 @@ const PLAN_LABELS: Record<string, string> = {
   PARQUE: 'Parque',
 };
 
-const rangeId = ref<(typeof RANGES)[number]['id']>('30');
+const initialRange = lastDaysRange(30);
+const appliedFrom = ref(initialRange.dateFrom);
+const appliedTo = ref(initialRange.dateTo);
+const draftFrom = ref(initialRange.dateFrom);
+const draftTo = ref(initialRange.dateTo);
+const rangeOpen = ref(false);
+const rangeError = ref('');
 const data = ref<Dashboard | null>(null);
 const loading = ref(true);
 const error = ref<string | null>(null);
@@ -135,16 +142,54 @@ const dayTicks = computed(() => {
   return ticks;
 });
 
+function rangeMatches(days: number) {
+  const range = lastDaysRange(days);
+  return draftFrom.value === range.dateFrom && draftTo.value === range.dateTo;
+}
+
+function openRange() {
+  draftFrom.value = data.value?.dateFrom || appliedFrom.value;
+  draftTo.value = data.value?.dateTo || appliedTo.value;
+  rangeError.value = '';
+  rangeOpen.value = true;
+}
+
+function closeRange() {
+  rangeOpen.value = false;
+  rangeError.value = '';
+}
+
+function pickPreset(days: number) {
+  const range = lastDaysRange(days);
+  draftFrom.value = range.dateFrom;
+  draftTo.value = range.dateTo;
+  rangeError.value = '';
+}
+
+function applyRange() {
+  if (!draftFrom.value || !draftTo.value) {
+    rangeError.value = 'Indica la fecha inicial y la final';
+    return;
+  }
+  if (draftFrom.value > draftTo.value) {
+    rangeError.value = 'La fecha inicial no puede ser posterior a la final';
+    return;
+  }
+  appliedFrom.value = draftFrom.value;
+  appliedTo.value = draftTo.value;
+  closeRange();
+  void load();
+}
+
 async function load() {
   loading.value = true;
   error.value = null;
-  const range = lastDaysRange(Number(rangeId.value));
   try {
     const [{ data: body }] = await Promise.all([
       http.get<Dashboard>('/sales/dashboard', {
         params: {
-          dateFrom: range.dateFrom,
-          dateTo: range.dateTo,
+          dateFrom: appliedFrom.value,
+          dateTo: appliedTo.value,
           timeZone: getClientTimeZone(),
         },
         skipGlobalLoading: true,
@@ -160,12 +205,6 @@ async function load() {
   }
 }
 
-function pickRange(id: (typeof RANGES)[number]['id']) {
-  if (rangeId.value === id) return;
-  rangeId.value = id;
-  void load();
-}
-
 onMounted(() => {
   void load();
 });
@@ -177,19 +216,40 @@ onMounted(() => {
       <p v-if="data">
         Del {{ dayLabel(data.dateFrom) }} al {{ dayLabel(data.dateTo) }}
       </p>
-      <div class="ranges" role="group" aria-label="Periodo">
-        <button
-          v-for="range in RANGES"
-          :key="range.id"
-          type="button"
-          class="range"
-          :class="{ 'is-active': rangeId === range.id }"
-          @click="pickRange(range.id)"
-        >
-          {{ range.label }}
-        </button>
-      </div>
+      <button type="button" class="range-open" @click="openRange">
+        Rango de fechas
+      </button>
     </div>
+
+    <VdModal :open="rangeOpen" title="Rango de fechas" @close="closeRange">
+      <div class="range-form">
+        <div class="ranges" role="group" aria-label="Atajos">
+          <button
+            v-for="range in RANGES"
+            :key="range.id"
+            type="button"
+            class="range"
+            :class="{ 'is-active': rangeMatches(Number(range.id)) }"
+            @click="pickPreset(Number(range.id))"
+          >
+            {{ range.label }}
+          </button>
+        </div>
+        <label>
+          Desde
+          <input v-model="draftFrom" type="date" />
+        </label>
+        <label>
+          Hasta
+          <input v-model="draftTo" type="date" />
+        </label>
+        <p v-if="rangeError" class="error-text">{{ rangeError }}</p>
+      </div>
+      <template #footer>
+        <button type="button" class="btn btn-ghost" @click="closeRange">Cancelar</button>
+        <button type="button" class="btn btn-primary" @click="applyRange">Aplicar</button>
+      </template>
+    </VdModal>
 
     <p v-if="error" class="error-text">{{ error }}</p>
     <div v-else-if="loading && !data" class="loading">
@@ -388,8 +448,48 @@ onMounted(() => {
   font-size: 0.9rem;
 }
 
+.range-open {
+  border: 1px solid var(--vd-line);
+  background: var(--vd-surface);
+  color: var(--gsm-blue);
+  border-radius: 999px;
+  padding: 0.4rem 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.range-open:hover {
+  border-color: var(--gsm-blue);
+}
+
+.range-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.range-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--vd-muted);
+}
+
+.range-form input {
+  font: inherit;
+  font-weight: 500;
+  color: var(--vd-ink, inherit);
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--vd-line);
+  border-radius: 8px;
+  background: var(--vd-surface);
+}
+
 .ranges {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.35rem;
 }
 
