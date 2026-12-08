@@ -748,7 +748,7 @@ function asBool(v: unknown, fallback = false): boolean {
 }
 
 export function fullName(p: SalePersonName): string {
-  return [p.apellidoPaterno, p.apellidoMaterno, p.nombres]
+  return [p.nombres, p.apellidoPaterno, p.apellidoMaterno]
     .map((x) => x.trim())
     .filter(Boolean)
     .join(' ');

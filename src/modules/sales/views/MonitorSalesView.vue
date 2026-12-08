@@ -23,6 +23,7 @@ import {
   type AttachmentListItem,
 } from '../utils/attachment-preview';
 import { downloadMonitorSalesPdf } from '../utils/monitor-sales-pdf';
+import { correctionFieldByKey } from '../utils/correction-fields';
 import {
   lastWeekRange,
   textIncludesNormalized,
@@ -630,6 +631,32 @@ function statusLabel(status: SaleStatus | string): string {
   }
 }
 
+function hasCorrection(item: SaleListItem): boolean {
+  return (
+    item.status === 'PENDING_CORRECTION' ||
+    item.status === 'PENDING_CORRECTION_REVIEW'
+  );
+}
+
+function correctionLabels(item: SaleListItem): string[] {
+  if (!hasCorrection(item)) return [];
+  const labels: string[] = [];
+  const seen = new Set<string>();
+  for (const key of item.correctionFields ?? []) {
+    const label = correctionFieldByKey(key)?.label?.trim() || key;
+    if (!label || seen.has(label)) continue;
+    seen.add(label);
+    labels.push(label);
+  }
+  return labels;
+}
+
+function correctionSummary(item: SaleListItem): string {
+  const labels = correctionLabels(item);
+  if (labels.length <= 2) return labels.join(', ');
+  return `${labels.slice(0, 2).join(', ')} y ${labels.length - 2} más`;
+}
+
 function statusBadgeClass(status: SaleStatus | string): string {
   switch (status) {
     case 'PENDING_PAYMENT':
@@ -973,7 +1000,11 @@ function onSelectAttachment(item: AttachmentListItem) {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="item in sortedItems" :key="item.id">
+              <tr
+                v-for="item in sortedItems"
+                :key="item.id"
+                :class="{ 'is-correction': hasCorrection(item) }"
+              >
                 <td>{{ formatUtcToLocal(item.createdAt) }}</td>
                 <td class="cell-wrap">{{ item.titularName || '—' }}</td>
                 <td class="cell-wrap">{{ item.sellerName }}</td>
@@ -983,6 +1014,13 @@ function onSelectAttachment(item: AttachmentListItem) {
                   <span :class="statusBadgeClass(item.status)">
                     {{ statusLabel(item.status) }}
                   </span>
+                  <p
+                    v-if="correctionSummary(item)"
+                    class="correction-note"
+                    :title="correctionLabels(item).join(', ')"
+                  >
+                    {{ correctionSummary(item) }}
+                  </p>
                 </td>
                 <td class="num">{{ formatMoney(salePago(item).precioPlan) }}</td>
                 <td class="num">{{ formatDiscount(salePago(item).descuento) }}</td>
@@ -1013,6 +1051,7 @@ function onSelectAttachment(item: AttachmentListItem) {
             v-for="item in sortedItems"
             :key="`m-${item.id}`"
             class="sale-card"
+            :class="{ 'is-correction': hasCorrection(item) }"
           >
             <div class="sale-card__head">
               <strong>{{ item.titularName || 'Sin titular' }}</strong>
@@ -1033,6 +1072,13 @@ function onSelectAttachment(item: AttachmentListItem) {
                 </svg>
               </button>
             </div>
+            <p
+              v-if="correctionSummary(item)"
+              class="correction-note"
+              :title="correctionLabels(item).join(', ')"
+            >
+              {{ correctionSummary(item) }}
+            </p>
             <span class="muted">{{ item.sellerName }}</span>
             <span class="muted">{{ formatUtcToLocal(item.createdAt) }}</span>
             <span v-if="digitalSaleFolio(item)" class="muted">
@@ -1565,8 +1611,25 @@ function onSelectAttachment(item: AttachmentListItem) {
 }
 
 .status-badge--correction {
-  background: #eceff1;
-  color: #5f6770;
+  background: rgba(180, 120, 20, 0.18);
+  color: #8a5a0a;
+}
+
+.sales-table tr.is-correction td {
+  background: rgba(180, 120, 20, 0.08);
+}
+
+.sale-card.is-correction {
+  border-color: #c4841a;
+  box-shadow: inset 3px 0 0 #c4841a;
+}
+
+.correction-note {
+  margin: 0.28rem 0 0;
+  max-width: 16rem;
+  color: #8a5a0a;
+  font-size: 0.72rem;
+  line-height: 1.3;
 }
 
 .status-badge--review {

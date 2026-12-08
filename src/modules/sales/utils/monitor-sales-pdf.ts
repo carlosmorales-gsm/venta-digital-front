@@ -14,6 +14,7 @@ const COLORS = {
   headerBg: [53, 100, 125] as const,
   white: [255, 255, 255] as const,
   rowAlt: [248, 250, 251] as const,
+  rowCorrection: [255, 244, 224] as const,
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -217,7 +218,14 @@ export async function downloadMonitorSalesPdf(
       saldo: formatMoney(money.saldo),
     };
 
-    if (index % 2 === 1) {
+    const correcting =
+      item.status === 'PENDING_CORRECTION' ||
+      item.status === 'PENDING_CORRECTION_REVIEW';
+
+    if (correcting) {
+      setRgb(doc, 'fill', COLORS.rowCorrection);
+      doc.rect(marginX, y, tableW, rowH, 'F');
+    } else if (index % 2 === 1) {
       setRgb(doc, 'fill', COLORS.rowAlt);
       doc.rect(marginX, y, tableW, rowH, 'F');
     }
