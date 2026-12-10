@@ -380,7 +380,10 @@ export async function buildParkRegulationBookletPdf(
 ): Promise<Blob> {
   const portrait = await buildPortraitPages(form, opts);
   const { renderPdfToPageImages } = await import('./pdf-page-renderer');
-  const faces = await renderPdfToPageImages(portrait, { scale: 2 });
+  const faces = await renderPdfToPageImages(portrait, {
+    scale: 1.35,
+    purpose: 'compose',
+  });
   if (faces.length < 4) return portrait;
   return composeLandscapeBooklet(faces).output('blob');
 }
@@ -392,7 +395,7 @@ export async function buildParkRegulationBookletBundle(
   const blob = await buildParkRegulationBookletPdf(form, opts);
   const { renderPdfToPageImages } = await import('./pdf-page-renderer');
   try {
-    const pages = await renderPdfToPageImages(blob);
+    const pages = await renderPdfToPageImages(blob, { purpose: 'compose' });
     return { blob, pages };
   } catch {
     return { blob, pages: [] };

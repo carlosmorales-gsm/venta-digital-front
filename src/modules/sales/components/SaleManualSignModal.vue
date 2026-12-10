@@ -180,11 +180,14 @@ async function openDocument(doc: SignDocument) {
   try {
     const { blob, pages: composePages } = await buildDocBundle(doc);
     let pages = composePages;
-    try {
-      const sharp = await renderPdfToPageImages(blob, { purpose: 'preview' });
-      if (sharp.length) pages = sharp;
-    } catch {
-      /* se usan las hojas ya generadas */
+    // El folleto ya viene en hojas. Volver a pintarlo más grande tumba el celular.
+    if (doc.kind !== 'reglamentoParqueFolleto') {
+      try {
+        const sharp = await renderPdfToPageImages(blob, { purpose: 'preview' });
+        if (sharp.length) pages = sharp;
+      } catch {
+        /* se usan las hojas ya generadas */
+      }
     }
     if (pages.length) {
       pageCache.set(key, pages);
