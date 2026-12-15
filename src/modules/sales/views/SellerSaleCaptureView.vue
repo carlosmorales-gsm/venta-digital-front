@@ -76,7 +76,6 @@ import {
   titularSegundoDuplicateMessages,
 } from '../utils/contact-duplicate';
 import {
-  isEmptyOrValidMxPhone,
   isValidMxPhone,
   mxPhoneError,
   normalizeMxPhone,
@@ -1235,6 +1234,13 @@ function firstBeneficiaryHasName(): boolean {
   return personHasName(form.beneficiarios[0]);
 }
 
+function beneficiaryNeedsPhone(
+  person: { nombres?: string; apellidoPaterno?: string; apellidoMaterno?: string },
+  index: number,
+): boolean {
+  return index === 0 || personHasName(person);
+}
+
 function mascotaMissing(): string[] {
   const pet = form.mascota;
   const missing: string[] = [];
@@ -1449,11 +1455,14 @@ const stepComplete = computed<Record<StepKey, boolean>>(() => {
       entregaDocumentacionElegida(),
     titularSustituto:
       personHasName(form.derechohabientes.titularSustituto) &&
-      isEmptyOrValidMxPhone(form.derechohabientes.titularSustituto.celular),
+      isValidMxPhone(form.derechohabientes.titularSustituto.celular),
     beneficiarios: isFunepet.value
       ? mascotaReady()
       : firstBeneficiaryHasName() &&
-        form.beneficiarios.every((b) => isEmptyOrValidMxPhone(b.celular)),
+        form.beneficiarios.every(
+          (b, i) =>
+            !beneficiaryNeedsPhone(b, i) || isValidMxPhone(b.celular),
+        ),
     segundo:
       hasText(sc.nombres) &&
       hasText(sc.apellidoPaterno) &&
@@ -1558,7 +1567,8 @@ function missingFieldsFor(key: StepKey): string[] {
 
   if (key === 'titularSustituto') {
     if (!personHasName(ts)) missing.push('Nombre del titular sustituto');
-    if (!isEmptyOrValidMxPhone(ts.celular)) {
+    if (!hasText(ts.celular)) missing.push('Celular del titular sustituto');
+    else if (!isValidMxPhone(ts.celular)) {
       missing.push('Celular del titular sustituto válido');
     }
   }
@@ -1571,7 +1581,10 @@ function missingFieldsFor(key: StepKey): string[] {
         missing.push('Nombre del primer beneficiario');
       }
       form.beneficiarios.forEach((b, i) => {
-        if (!isEmptyOrValidMxPhone(b.celular)) {
+        if (!beneficiaryNeedsPhone(b, i)) return;
+        if (!hasText(b.celular)) {
+          missing.push(`Celular del beneficiario ${i + 1}`);
+        } else if (!isValidMxPhone(b.celular)) {
           missing.push(`Celular del beneficiario ${i + 1} válido`);
         }
       });
@@ -1703,18 +1716,20 @@ function firstPhoneError(
     },
     {
       value: form.derechohabientes.titularSustituto.celular,
-      required: false,
+      required: true,
       label: 'Celular del titular sustituto',
       step: 2,
     },
     ...(isFunepet.value
       ? []
-      : form.beneficiarios.map((b, i) => ({
-          value: b.celular,
-          required: false,
-          label: `Celular del beneficiario ${i + 1}`,
-          step: 3,
-        }))),
+      : form.beneficiarios
+          .map((b, i) => ({
+            value: b.celular,
+            required: beneficiaryNeedsPhone(b, i),
+            label: `Celular del beneficiario ${i + 1}`,
+            step: 3,
+          }))
+          .filter((check) => check.required)),
     {
       value: form.segundoContacto.celular,
       required: requireMain,
@@ -3450,7 +3465,7 @@ async function goBack() {
               />
             </label>
             <label>
-              Celular
+              Celular *
               <input
                 :value="form.derechohabientes.titularSustituto.celular"
                 inputmode="numeric"
@@ -3465,10 +3480,10 @@ async function goBack() {
                 "
               />
               <small
-                v-if="mxPhoneError(form.derechohabientes.titularSustituto.celular)"
+                v-if="mxPhoneError(form.derechohabientes.titularSustituto.celular, true)"
                 class="field-error"
               >
-                {{ mxPhoneError(form.derechohabientes.titularSustituto.celular) }}
+                {{ mxPhoneError(form.derechohabientes.titularSustituto.celular, true) }}
               </small>
             </label>
             <label>
@@ -3776,7 +3791,7 @@ async function goBack() {
               />
             </label>
             <label>
-              Celular
+              Celular *
               <input
                 :value="b.celular"
                 inputmode="numeric"
@@ -3785,8 +3800,11 @@ async function goBack() {
                 :disabled="!canEdit"
                 @input="onPhoneInput($event, (v) => (b.celular = v))"
               />
-              <small v-if="mxPhoneError(b.celular)" class="field-error">
-                {{ mxPhoneError(b.celular) }}
+              <small
+                v-if="mxPhoneError(b.celular, beneficiaryNeedsPhone(b, index))"
+                class="field-error"
+              >
+                {{ mxPhoneError(b.celular, beneficiaryNeedsPhone(b, index)) }}
               </small>
             </label>
             <label>
