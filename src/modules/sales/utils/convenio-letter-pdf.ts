@@ -1,6 +1,7 @@
 import { GState, jsPDF } from 'jspdf';
 import { documentContractFolio, fullName, isSignedSaleStatus, type SaleFormData } from '../types/sale-form';
 import {
+  computeNumberFrequencies,
   formatMoneyDisplay,
   normalizeFrequency,
 } from './sale-finance';
@@ -236,7 +237,11 @@ function drawLetter(
   const total =
     formatMoneyDisplay(form.pago.precioPlan) ||
     formatMoneyDisplay(form.ubicacionPlan.precioPlan);
-  const plazo = v(form.pago.plazo);
+  const amortizaciones = computeNumberFrequencies(
+    form.pago.frecuencia,
+    form.pago.plazo,
+  );
+  const plazo = amortizaciones > 0 ? String(amortizaciones) : '';
   const cuota = formatMoneyDisplay(form.pago.importeCadaPago);
   const freq = frequencyPhrase(form, spec.frequencyHint);
   const otorgante = v(form.pago.nombreEmpleado) || fullName(form.contacto);
