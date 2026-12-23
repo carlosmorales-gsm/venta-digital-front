@@ -144,6 +144,57 @@ function drawWrapped(
   return y + lines.length * lineH;
 }
 
+type TextRun = { text: string; bold?: boolean };
+
+function valueRun(text: string, blank: string): TextRun {
+  const value = v(text);
+  return value ? { text: value, bold: true } : { text: blank };
+}
+
+/** Párrafo con tramos en negrita. El salto de línea mide cada tramo con su fuente. */
+function drawRichWrapped(
+  doc: Doc,
+  runs: TextRun[],
+  x: number,
+  y: number,
+  maxW: number,
+  lineH: number,
+) {
+  const tokens: TextRun[] = [];
+  for (const run of runs) {
+    const parts = run.text.split(/(\s+)/);
+    for (const part of parts) {
+      if (part) tokens.push({ text: part, bold: run.bold });
+    }
+  }
+
+  let cursorX = x;
+  let cursorY = y;
+  for (const token of tokens) {
+    doc.setFont('helvetica', token.bold ? 'bold' : 'normal');
+    const width = doc.getTextWidth(token.text);
+    const blank = !token.text.trim();
+    if (blank) {
+      if (cursorX === x) continue;
+      if (cursorX + width > x + maxW) {
+        cursorX = x;
+        cursorY += lineH;
+        continue;
+      }
+      doc.text(token.text, cursorX, cursorY);
+      cursorX += width;
+      continue;
+    }
+    if (cursorX > x && cursorX + width > x + maxW) {
+      cursorX = x;
+      cursorY += lineH;
+    }
+    doc.text(token.text, cursorX, cursorY);
+    cursorX += width;
+  }
+  return cursorY + lineH;
+}
+
 function frequencyPhrase(form: SaleFormData, hint?: string) {
   const code = normalizeFrequency(form.pago.frecuencia);
   if (code === 'SEMANAL') return 'SEMANAL';
@@ -297,13 +348,23 @@ function drawLetter(
   doc.text('CARTA DE CONSENTIMIENTO', PAGE_W / 2, y, { align: 'center' });
 
   y += 28;
-  doc.setFont('helvetica', 'normal');
   doc.setFontSize(11);
-  doc.text(
-    `CULIACÁN, SINALOA, A ${date.day} DE ${date.month} DEL ${date.year}.`,
+  y = drawRichWrapped(
+    doc,
+    [
+      { text: 'CULIACÁN, SINALOA, A ' },
+      { text: date.day, bold: true },
+      { text: ' DE ' },
+      { text: date.month, bold: true },
+      { text: ' DEL ' },
+      { text: date.year, bold: true },
+      { text: '.' },
+    ],
     ML,
     y,
-  );
+    CONTENT_W,
+    14,
+  ) - 14;
 
   y += 28;
   doc.setFont('helvetica', 'bold');
@@ -312,11 +373,13 @@ function drawLetter(
 
   if (spec.attention) {
     y += 6;
-    doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
-    y = drawWrapped(
+    y = drawRichWrapped(
       doc,
-      `AT'N: ${spec.attention.toUpperCase()}`,
+      [
+        { text: "AT'N: " },
+        { text: spec.attention.toUpperCase(), bold: true },
+      ],
       ML,
       y,
       CONTENT_W,
@@ -330,20 +393,35 @@ function drawLetter(
   doc.text('P R E S E N T E.-', ML, y);
 
   y += 22;
-  doc.setFont('helvetica', 'normal');
   doc.setFontSize(10.5);
-  const grant = apoderado || '___________________________________';
-  const body =
-    `POR MEDIO DE LA PRESENTE OTORGO A ${grant} PODER AMPLIO, CUMPLIDO Y BASTANTE ` +
-    `PARA QUE A MI NOMBRE Y REPRESENTACIÓN TRAMITE LA CERTIFICACIÓN DE CREDITO Y ` +
-    `RECOJA LA DOCUMENTACIÓN NECESARIA ANTE LAS DEPENDENCIAS CORRESPONDIENTES, ` +
-    `PARA QUE PIDA A MI NOMBRE UN VALE POR LA ADQUISICIÓN DE ${plan.toUpperCase()} ` +
-    `POR LA CANTIDAD DE ${total || '___________________________'} LA CUAL ME SERÁ ` +
-    `DESCONTADA EN ${plazo || '_____'} PAGOS DE FORMA ${freq}` +
-    `${cuota ? ` DE ${cuota}` : ''}. HAGO ENTREGA DE MI ÚLTIMO COMPROBANTE DE PAGO, ` +
-    `MISMOS QUE SERÁN DEVUELTOS AL TÉRMINO DE LAS GESTIONES RESPECTIVAS, EN ` +
-    `CONOCIMIENTO QUE AL CUMPLIR CON LO SEÑALADO NO SERÁ DEVUELTO EL IMPORTE.`;
-  y = drawWrapped(doc, body, ML, y, CONTENT_W, 14.5);
+  const body: TextRun[] = [
+    { text: 'POR MEDIO DE LA PRESENTE OTORGO A ' },
+    valueRun(apoderado, '___________________________________'),
+    {
+      text:
+        ' PODER AMPLIO, CUMPLIDO Y BASTANTE PARA QUE A MI NOMBRE Y REPRESENTACIÓN ' +
+        'TRAMITE LA CERTIFICACIÓN DE CREDITO Y RECOJA LA DOCUMENTACIÓN NECESARIA ' +
+        'ANTE LAS DEPENDENCIAS CORRESPONDIENTES, PARA QUE PIDA A MI NOMBRE UN VALE ' +
+        'POR LA ADQUISICIÓN DE ',
+    },
+    { text: plan.toUpperCase(), bold: true },
+    { text: ' POR LA CANTIDAD DE ' },
+    valueRun(total, '___________________________'),
+    { text: ' LA CUAL ME SERÁ DESCONTADA EN ' },
+    valueRun(plazo, '_____'),
+    { text: ' PAGOS DE FORMA ' },
+    { text: freq, bold: true },
+  ];
+  if (cuota) {
+    body.push({ text: ' DE ' }, { text: cuota, bold: true });
+  }
+  body.push({
+    text:
+      '. HAGO ENTREGA DE MI ÚLTIMO COMPROBANTE DE PAGO, MISMOS QUE SERÁN ' +
+      'DEVUELTOS AL TÉRMINO DE LAS GESTIONES RESPECTIVAS, EN CONOCIMIENTO QUE ' +
+      'AL CUMPLIR CON LO SEÑALADO NO SERÁ DEVUELTO EL IMPORTE.',
+  });
+  y = drawRichWrapped(doc, body, ML, y, CONTENT_W, 14.5);
 
   y += 36;
   const colW = (CONTENT_W - 24) / 2;
@@ -369,24 +447,42 @@ function drawLetter(
   doc.text('OTORGANTE', leftX + colW / 2, y + 48, { align: 'center' });
   doc.text('ACEPTO EL PODER', rightX + colW / 2, y + 48, { align: 'center' });
 
-  doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
   const nameY = y + 78;
   doc.line(leftX, nameY, leftX + colW, nameY);
   doc.line(rightX, nameY, rightX + colW, nameY);
-  doc.text(`NOMBRE: ${otorgante || ''}`, leftX, nameY + 14, { maxWidth: colW });
-  doc.text(
-    `NOMBRE: ${apoderado || ''}`,
+  drawRichWrapped(
+    doc,
+    [{ text: 'NOMBRE: ' }, valueRun(otorgante, '')],
+    leftX,
+    nameY + 14,
+    colW,
+    12,
+  );
+  drawRichWrapped(
+    doc,
+    [{ text: 'NOMBRE: ' }, valueRun(apoderado, '')],
     rightX,
     nameY + 14,
-    { maxWidth: colW },
+    colW,
+    12,
   );
-  doc.text(`No. EMPLEADO: ${empleado || ''}`, leftX, nameY + 30, {
-    maxWidth: colW,
-  });
-  doc.text(`CENTRO DE TRABAJO: ${centro}`, leftX, nameY + 46, {
-    maxWidth: colW,
-  });
+  drawRichWrapped(
+    doc,
+    [{ text: 'No. EMPLEADO: ' }, valueRun(empleado, '')],
+    leftX,
+    nameY + 30,
+    colW,
+    12,
+  );
+  drawRichWrapped(
+    doc,
+    [{ text: 'CENTRO DE TRABAJO: ' }, valueRun(centro, '')],
+    leftX,
+    nameY + 46,
+    colW,
+    12,
+  );
 }
 
 export async function buildConvenioLetterPdf(
