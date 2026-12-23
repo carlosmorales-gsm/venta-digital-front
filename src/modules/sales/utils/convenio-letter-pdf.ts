@@ -2,8 +2,10 @@ import { GState, jsPDF } from 'jspdf';
 import { documentContractFolio, fullName, isSignedSaleStatus, type SaleFormData } from '../types/sale-form';
 import {
   computeNumberFrequencies,
+  computeSaldo,
   formatMoneyDisplay,
   normalizeFrequency,
+  totalRecognizedPaid,
 } from './sale-finance';
 import { resolveConvenioLetter } from './convenio-letter';
 import { convenioLogoUrl } from './convenio-logo-urls';
@@ -235,8 +237,15 @@ function drawLetter(
       ? 'PLAN PARQUE'
       : 'SERVICIO FUNERARIO');
   const total =
-    formatMoneyDisplay(form.pago.precioPlan) ||
-    formatMoneyDisplay(form.ubicacionPlan.precioPlan);
+    formatMoneyDisplay(form.pago.saldo) ||
+    formatMoneyDisplay(
+      computeSaldo(
+        form.pago.precioPlan || form.ubicacionPlan.precioPlan,
+        form.pago.promocionDescuento,
+        form.pago.anticipo,
+        totalRecognizedPaid(form.meta.reconocimientoVentas),
+      ),
+    );
   const amortizaciones = computeNumberFrequencies(
     form.pago.frecuencia,
     form.pago.plazo,
