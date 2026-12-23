@@ -1,8 +1,8 @@
 import { GState, jsPDF } from 'jspdf';
 import { documentContractFolio, fullName, isSignedSaleStatus, type SaleFormData } from '../types/sale-form';
 import {
+  computeFinancingBreakdown,
   computeNumberFrequencies,
-  computeSaldo,
   formatMoneyDisplay,
   normalizeFrequency,
   totalRecognizedPaid,
@@ -287,16 +287,16 @@ function drawLetter(
     (form.ubicacionPlan.planKind === 'PARQUE'
       ? 'PLAN PARQUE'
       : 'SERVICIO FUNERARIO');
-  const total =
-    formatMoneyDisplay(form.pago.saldo) ||
-    formatMoneyDisplay(
-      computeSaldo(
-        form.pago.precioPlan || form.ubicacionPlan.precioPlan,
-        form.pago.promocionDescuento,
-        form.pago.anticipo,
-        totalRecognizedPaid(form.meta.reconocimientoVentas),
-      ),
-    );
+  const financed = computeFinancingBreakdown({
+    precioPlan: form.pago.precioPlan || form.ubicacionPlan.precioPlan,
+    descuentoPct: form.pago.promocionDescuento,
+    anticipo: form.pago.anticipo,
+    frecuencia: form.pago.frecuencia,
+    plazo: form.pago.plazo,
+    config: { withoutInterest: form.ubicacionPlan.withoutInterest },
+    recognizedBalance: totalRecognizedPaid(form.meta.reconocimientoVentas),
+  });
+  const total = formatMoneyDisplay(financed.financedPrice);
   const amortizaciones = computeNumberFrequencies(
     form.pago.frecuencia,
     form.pago.plazo,
